@@ -1,0 +1,308 @@
+import { useEffect, useState } from "react";
+import {
+  Table,
+  Button,
+  Drawer,
+  Form,
+  Input,
+  Select,
+  DatePicker,
+  Popconfirm,
+  message,
+  Space,
+} from "antd";
+import { PlusOutlined, EditOutlined, DeleteOutlined } from "@ant-design/icons";
+import dayjs from "dayjs";
+import * as api from "../../services/api";
+import { useStore } from "../../store";
+
+const { Option } = Select;
+
+export default function Subscription() {
+  const [data, setData] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [drawerVisible, setDrawerVisible] = useState(false);
+  const [editingItem, setEditingItem] = useState(null);
+  const [form] = Form.useForm();
+  const [filterCategory, setFilterCategory] = useState(null);
+  const [searchText, setSearchText] = useState("");
+  const { setSubscriptions } = useStore();
+
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const [subs, cats] = await Promise.all([
+        api.getSubscriptions(),
+        api.getCategories(),
+      ]);
+      setData(subs);
+      setCategories(cats);
+      setSubscriptions(subs);
+    } catch (e) {
+      message.error("加载失败: " + e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const filteredData = data.filter((item) => {
+    const matchCategory = !filterCategory || item.category_id === filterCategory;
+    const matchSearch =
+      !searchText || item.name.toLowerCase().includes(searchText.toLowerCase());
+    return matchCategory && matchSearch;
+  });
+
+  const getCategoryInfo = (categoryId) => {
+    return categories.find((c) => c.id === categoryId) || {};
+  };
+
+  const handleAdd = () => {
+    setEditingItem(null);
+    form.resetFields();
+    setDrawerVisible(true);
+  };
+
+  const handleEdit = (record) => {
+    setEditingItem(record);
+    form.setFieldsValue({
+      ...record,
+      start_date: record.start_date ? dayjs(record.start_date) : null,
+    });
+    setDrawerVisible(true);
+  };
+
+  const handleDelete = async (id) => {
+    try {
+      await api.deleteSubscription(id);
+      message.success("删除成功");
+      loadData();
+    } catch (e) {
+      message.error("删除失败: " + e);
+    }
+  };
+
+  const handleSubmit = async () => {
+    try {
+      const values = await form.validateFields();
+      const payload = {
+        ...values,
+        start_date: values.start_date
+          ? values.start_date.format("YYYY-MM-DD")
+          : "",
+      };
+      if (editingItem) {
+        await api.updateSubscription({ ...payload, id: editingItem.id });
+        message.success("更新成功");
+      } else {
+        await api.addSubscription(payload);
+        message.success("添加成功");
+      }
+      setDrawerVisible(false);
+      loadData();
+    } catch (e) {
+      if (e.errorFields) return;
+      message.error("操作失败: " + e);
+    }
+  };
+
+  const columns = [
+    {
+      title: "名称",
+      dataIndex: "name",
+    },
+    {
+      title: "分类",
+      dataIndex: "category_id",
+      render: (categoryId) => {
+        const cat = getCategoryInfo(categoryId);
+        return (
+          <Space>
+            <span
+              style={{
+                display: "inline-block",
+                width: 8,
+                height: 8,
+                borderRadius: "50%",
+                background: cat.color || "#ccc",
+              }}
+            />
+            {cat.name || "-"}
+          </Space>
+        );
+      },
+    },
+    {
+      title: "费用",
+      dataIndex: "amount",
+      render: (amount) => `¥${parseFloat(amount).toFixed(2)}`,
+    },
+    {
+      title: "周期",
+      dataIndex: "cycle",
+      render: (cycle) => (cycle === "monthly" ? "月付" : "年付"),
+    },
+    {
+      title: "起始日期",
+      dataIndex: "start_date",
+    },
+    {
+      title: "备注",
+      dataIndex: "remark",
+      ellipsis: true,
+    },
+    {
+      title: "操作",
+      width: 150,
+      render: (_, record) => (
+        <>
+          <Button
+            type="link"
+            icon={<EditOutlined />}
+            onClick={() => handleEdit(record)}
+          >
+            编辑
+          </Button>
+          <Popconfirm
+            title="确定删除该订阅？"
+            onConfirm={() => handleDelete(record.id)}
+            okText="确定"
+            cancelText="取消"
+          >
+            <Button type="link" danger icon={<DeleteOutlined />}>
+              删除
+            </Button>
+          </Popconfirm>
+        </>
+      ),
+    },
+  ];
+
+  return (
+    <div>
+      <div
+        style={{
+          marginBottom: 16,
+          display: "flex",
+          gap: 12,
+          alignItems: "center",
+          flexWrap: "wrap",
+        }}
+      >
+        <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
+          新增订阅
+        </Button>
+        <Input.Search
+          placeholder="搜索订阅名称"
+          style={{ width: 200 }}
+          onSearch={setSearchText}
+          allowClear
+        />
+        <Select
+          placeholder="按分类筛选"
+          style={{ width: 160 }}
+          allowClear
+          onChange={setFilterCategory}
+        >
+          {categories.map((c) => (
+            <Option key={c.id} value={c.id}>
+              <Space>
+                <span
+                  style={{
+                    display: "inline-block",
+                    width: 8,
+                    height: 8,
+                    borderRadius: "50%",
+                    background: c.color,
+                  }}
+                />
+                {c.name}
+              </Space>
+            </Option>
+          ))}
+        </Select>
+      </div>
+
+      <Table
+        columns={columns}
+        dataSource={filteredData}
+        rowKey="id"
+        loading={loading}
+        pagination={{ pageSize: 10 }}
+      />
+
+      <Drawer
+        title={editingItem ? "编辑订阅" : "新增订阅"}
+        open={drawerVisible}
+        onClose={() => setDrawerVisible(false)}
+        width={400}
+        extra={
+          <Button type="primary" onClick={handleSubmit}>
+            确定
+          </Button>
+        }
+      >
+        <Form form={form} layout="vertical">
+          <Form.Item
+            name="name"
+            label="订阅名称"
+            rules={[{ required: true, message: "请输入订阅名称" }]}
+          >
+            <Input placeholder="如：Netflix、爱奇艺会员" />
+          </Form.Item>
+          <Form.Item
+            name="category_id"
+            label="分类"
+            rules={[{ required: true, message: "请选择分类" }]}
+          >
+            <Select placeholder="请选择分类">
+              {categories.map((c) => (
+                <Option key={c.id} value={c.id}>
+                  <Space>
+                    <span
+                      style={{
+                        display: "inline-block",
+                        width: 8,
+                        height: 8,
+                        borderRadius: "50%",
+                        background: c.color,
+                      }}
+                    />
+                    {c.name}
+                  </Space>
+                </Option>
+              ))}
+            </Select>
+          </Form.Item>
+          <Form.Item
+            name="amount"
+            label="费用"
+            rules={[{ required: true, message: "请输入费用" }]}
+          >
+            <Input type="number" prefix="¥" placeholder="0.00" />
+          </Form.Item>
+          <Form.Item
+            name="cycle"
+            label="付款周期"
+            rules={[{ required: true, message: "请选择周期" }]}
+          >
+            <Select placeholder="请选择周期">
+              <Option value="monthly">月付</Option>
+              <Option value="yearly">年付</Option>
+            </Select>
+          </Form.Item>
+          <Form.Item name="start_date" label="起始日期">
+            <DatePicker style={{ width: "100%" }} />
+          </Form.Item>
+          <Form.Item name="remark" label="备注">
+            <Input.TextArea rows={3} placeholder="可选" />
+          </Form.Item>
+        </Form>
+      </Drawer>
+    </div>
+  );
+}

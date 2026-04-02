@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Tauri build artifacts
+src-tauri/target/
+
+# OS files
+.DS_Store
+*.log
+
+# IDE
+.vscode/
+.idea/

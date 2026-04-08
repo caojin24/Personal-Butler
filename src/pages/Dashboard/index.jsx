@@ -1,8 +1,7 @@
-import { useEffect, useState } from "react";
-import { Card, Row, Col, Statistic, Table, Spin, message } from "antd";
+import { useEffect, useState, useRef } from "react";
+import { Card, Row, Col, Statistic, Table, Spin, message, Select } from "antd";
 import {
   DollarOutlined,
-  RiseOutlined,
   CalendarOutlined,
 } from "@ant-design/icons";
 import { Pie, Line } from "@ant-design/charts";
@@ -12,17 +11,25 @@ import * as api from "../../services/api";
 export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState(null);
+  const [monthlyStats, setMonthlyStats] = useState(null);
   const [subscriptions, setSubscriptions] = useState([]);
+  const [selectedYear, setSelectedYear] = useState(dayjs().year());
+  const [selectedYearCategories, setSelectedYearCategories] = useState([]);
+  const [selectedMonthCategories, setSelectedMonthCategories] = useState([]);
+  const yearPieRef = useRef(null);
+  const monthPieRef = useRef(null);
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const [dashStats, subs] = await Promise.all([
-        api.getDashboardStats(),
+      const [yearlyStats, monthlyStats, subs] = await Promise.all([
+        api.getDashboardStats(selectedYear, "year"),
+        api.getDashboardStats(selectedYear, "month"),
         api.getSubscriptions(),
       ]);
-      setStats(dashStats);
+      setStats(yearlyStats);
       setSubscriptions(subs);
+      setMonthlyStats(monthlyStats);
     } catch (e) {
       message.error("加载失败: " + e);
     } finally {
@@ -32,7 +39,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [selectedYear]);
 
   if (loading) {
     return (
@@ -42,8 +49,48 @@ export default function Dashboard() {
     );
   }
 
+  const upcomingRenewals = subscriptions
+    .map((s) => {
+      const startDate = dayjs(s.start_date);
+      const now = dayjs();
+      let nextRenewal;
+      if (s.cycle === "monthly") {
+        const monthsSinceStart = now.diff(startDate, "month");
+        nextRenewal = startDate.add(monthsSinceStart + 1, "month");
+      } else if (s.cycle === "quarterly") {
+        const monthsSinceStart = now.diff(startDate, "month");
+        const periodsElapsed = Math.floor(monthsSinceStart / 3);
+        nextRenewal = startDate.add((periodsElapsed + 1) * 3, "month");
+      } else {
+        const yearsSinceStart = now.diff(startDate, "year");
+        nextRenewal = startDate.add(yearsSinceStart + 1, "year");
+      }
+      const daysUntil = nextRenewal.diff(now, "day");
+      return { ...s, nextRenewal: nextRenewal.format("YYYY-MM-DD"), daysUntil };
+    })
+    .filter((s) => s.daysUntil <= 30)
+    .sort((a, b) => a.daysUntil - b.daysUntil)
+    .slice(0, 5);
+
+  // 直接使用后端返回的数据
+  const categoryBreakdown = stats?.category_breakdown || [];
+
+  // 计算年度筛选后的总额
+  const yearFilteredTotal = selectedYearCategories.length > 0
+    ? categoryBreakdown
+        .filter(item => selectedYearCategories.includes(item.category_name))
+        .reduce((sum, item) => sum + parseFloat(item.amount), 0)
+    : parseFloat(stats?.yearly_total || 0);
+
+  // 计算月度筛选后的总额
+  const monthFilteredTotal = selectedMonthCategories.length > 0
+    ? (monthlyStats?.category_breakdown || [])
+        .filter(item => selectedMonthCategories.includes(item.category_name))
+        .reduce((sum, item) => sum + parseFloat(item.amount), 0)
+    : parseFloat(monthlyStats?.total_this_month || 0);
+
   const pieConfig = {
-    data: stats?.category_breakdown || [],
+    data: categoryBreakdown,
     angleField: "amount",
     colorField: "category_name",
     radius: 0.8,
@@ -51,12 +98,67 @@ export default function Dashboard() {
       text: "category_name",
       style: { fontWeight: "bold" },
     },
-    legend: { position: "right" },
-    statistic: {
-      title: { content: "本月总计" },
-      content: {
-        content: `¥${parseFloat(stats?.total_this_month || 0).toFixed(2)}`,
+    legend: {
+      itemName: {
+        style: {
+          cursor: "pointer",
+        },
       },
+    },
+    interactions: [{ type: "legend-filter", enable: false }],
+    state: {
+      active: { style: { lineWidth: 2, stroke: "#000" } },
+    },
+    onReady: ({chart}) => {
+      // element:click 包含完整数据，通过 data.data 获取分类名
+      chart.on("element:click", (evt) => {
+        const categoryName = evt.data?.data?.category_name;
+        console.log("year element click:", categoryName, evt.data);
+        if (categoryName) {
+          setSelectedYearCategories((prev) =>
+            prev.includes(categoryName)
+              ? prev.filter((cat) => cat !== categoryName)
+              : [...prev, categoryName]
+          );
+        }
+      });
+    },
+  };
+
+  const monthlyPieConfig = {
+    data: monthlyStats?.category_breakdown || [],
+    angleField: "amount",
+    colorField: "category_name",
+    radius: 0.8,
+    label: {
+      text: "category_name",
+      style: { fontWeight: "bold" },
+    },
+    legend: {
+      itemName: {
+        style: {
+          cursor: "pointer",
+        },
+      },
+    },
+    interactions: [{ type: "legend-filter", enable: false }],
+    state: {
+      active: { style: { lineWidth: 2, stroke: "#000" } },
+    },
+    onReady: ({chart}) => {
+      // element:click 包含完整数据，通过 data.data 获取分类名
+      chart.on("element:click", (evt) => {
+        evt?.event?.preventDefault?.();
+        const categoryName = evt.data?.data?.category_name;
+        console.log("month element click:", categoryName, evt.data);
+        if (categoryName) {
+          setSelectedMonthCategories((prev) =>
+            prev.includes(categoryName)
+              ? prev.filter((cat) => cat !== categoryName)
+              : [...prev, categoryName]
+          );
+        }
+      });
     },
   };
 
@@ -73,26 +175,6 @@ export default function Dashboard() {
     smooth: true,
   };
 
-  // 计算最近续费（根据起始日期推算下次续费日期）
-  const upcomingRenewals = subscriptions
-    .map((s) => {
-      const startDate = dayjs(s.start_date);
-      const now = dayjs();
-      let nextRenewal;
-      if (s.cycle === "monthly") {
-        const monthsSinceStart = now.diff(startDate, "month");
-        nextRenewal = startDate.add(monthsSinceStart + 1, "month");
-      } else {
-        const yearsSinceStart = now.diff(startDate, "year");
-        nextRenewal = startDate.add(yearsSinceStart + 1, "year");
-      }
-      const daysUntil = nextRenewal.diff(now, "day");
-      return { ...s, nextRenewal: nextRenewal.format("YYYY-MM-DD"), daysUntil };
-    })
-    .filter((s) => s.daysUntil <= 30)
-    .sort((a, b) => a.daysUntil - b.daysUntil)
-    .slice(0, 5);
-
   const renewalColumns = [
     { title: "订阅名称", dataIndex: "name" },
     { title: "下次续费", dataIndex: "nextRenewal" },
@@ -105,12 +187,24 @@ export default function Dashboard() {
 
   return (
     <div>
+      <div style={{ marginBottom: 16, display: "flex", gap: 16, alignItems: "center" }}>
+        <Select
+          value={selectedYear}
+          onChange={setSelectedYear}
+          style={{ width: 120 }}
+        >
+          {Array.from({ length: 5 }, (_, i) => dayjs().year() - i).map((year) => (
+            <Select.Option key={year} value={year}>{year}年</Select.Option>
+          ))}
+        </Select>
+      </div>
+
       <Row gutter={16} style={{ marginBottom: 24 }}>
         <Col span={6}>
           <Card>
             <Statistic
-              title="本月消费"
-              value={stats?.total_this_month || 0}
+              title="本月支出"
+              value={parseFloat(monthlyStats?.total_this_month || 0).toFixed(2)}
               prefix={<DollarOutlined />}
               suffix="元"
               precision={2}
@@ -129,9 +223,10 @@ export default function Dashboard() {
         <Col span={6}>
           <Card>
             <Statistic
-              title="本月分类数"
-              value={stats?.category_breakdown?.length || 0}
-              prefix={<RiseOutlined />}
+              title="本年支出"
+              value={parseFloat(stats?.yearly_total || 0).toFixed(2)}
+              prefix={<DollarOutlined />}
+              suffix="元"
             />
           </Card>
         </Col>
@@ -139,14 +234,7 @@ export default function Dashboard() {
           <Card>
             <Statistic
               title="平均月支出"
-              value={
-                stats?.monthly_trend?.length
-                  ? (
-                      stats.monthly_trend.reduce((sum, m) => sum + m.amount, 0) /
-                      stats.monthly_trend.length
-                    ).toFixed(2)
-                  : 0
-              }
+              value={stats?.yearly_avg?.toFixed(2) || 0}
               prefix={<DollarOutlined />}
               suffix="元"
             />
@@ -156,13 +244,47 @@ export default function Dashboard() {
 
       <Row gutter={16} style={{ marginBottom: 24 }}>
         <Col span={12}>
-          <Card title="消费分类占比（本月）">
-            <div style={{ height: 300 }}>
+          <Card title="消费分类占比（本年）">
+            <Statistic
+              title={selectedYearCategories.length > 0 ? "筛选后总额" : "年度总额"}
+              value={yearFilteredTotal.toFixed(2)}
+              prefix={<DollarOutlined />}
+              suffix="元"
+              style={{ marginBottom: 16 }}
+            />
+            {selectedYearCategories.length > 0 && (
+              <div style={{ marginBottom: 8, fontSize: 12, color: "#666" }}>
+                已选择: {selectedYearCategories.join(", ")}
+              </div>
+            )}
+            <div style={{ height: 280 }}>
               <Pie {...pieConfig} />
             </div>
           </Card>
         </Col>
         <Col span={12}>
+          <Card title="消费分类占比（本月）">
+            <Statistic
+              title={selectedMonthCategories.length > 0 ? "筛选后总额" : "月度总额"}
+              value={monthFilteredTotal.toFixed(2)}
+              prefix={<DollarOutlined />}
+              suffix="元"
+              style={{ marginBottom: 16 }}
+            />
+            {selectedMonthCategories.length > 0 && (
+              <div style={{ marginBottom: 8, fontSize: 12, color: "#666" }}>
+                已选择: {selectedMonthCategories.join(", ")}
+              </div>
+            )}
+            <div style={{ height: 280 }}>
+              <Pie {...monthlyPieConfig} />
+            </div>
+          </Card>
+        </Col>
+      </Row>
+
+      <Row gutter={16} style={{ marginBottom: 24 }}>
+        <Col span={24}>
           <Card title="近6个月消费趋势">
             <div style={{ height: 300 }}>
               <Line {...lineConfig} />

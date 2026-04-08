@@ -48,6 +48,6 @@ export async function deleteBill(id) {
 }
 
 // Dashboard
-export async function getDashboardStats() {
-  return await invoke("get_dashboard_stats");
+export async function getDashboardStats(year, period = "month") {
+  return await invoke("get_dashboard_stats", { year, period });
 }

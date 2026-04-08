@@ -1,14 +1,16 @@
 import { ConfigProvider, Layout, Menu } from "antd";
+import zhCN from "antd/locale/zh_CN";
+import dayjs from "dayjs";
+import "dayjs/locale/zh";
+dayjs.locale("zh");
 import {
   DashboardOutlined,
   CreditCardOutlined,
-  FileTextOutlined,
   AppstoreOutlined,
 } from "@ant-design/icons";
 import { useState } from "react";
 import Dashboard from "./pages/Dashboard";
 import Subscription from "./pages/Subscription";
-import Bill from "./pages/Bill";
 import Category from "./pages/Category";
 
 const { Header, Sider, Content } = Layout;
@@ -16,14 +18,12 @@ const { Header, Sider, Content } = Layout;
 const items = [
   { key: "dashboard", icon: <DashboardOutlined />, label: "总览" },
   { key: "subscription", icon: <CreditCardOutlined />, label: "订阅管理" },
-  { key: "bill", icon: <FileTextOutlined />, label: "账单记录" },
   { key: "category", icon: <AppstoreOutlined />, label: "分类管理" },
 ];
 
 const pages = {
   dashboard: <Dashboard />,
   subscription: <Subscription />,
-  bill: <Bill />,
   category: <Category />,
 };
 
@@ -32,6 +32,7 @@ function App() {
 
   return (
     <ConfigProvider
+      locale={zhCN}
       theme={{
         token: {
           colorPrimary: "#1890ff",
@@ -69,13 +70,14 @@ function App() {
               background: "#fff",
               display: "flex",
               alignItems: "center",
+              flexShrink: 0,
             }}
           >
             <span style={{ fontSize: 16, fontWeight: 500 }}>
               {items.find((i) => i.key === selected)?.label}
             </span>
           </Header>
-          <Content style={{ padding: 24, background: "#f5f5f5" }}>
+          <Content style={{ padding: 24, background: "#f5f5f5", overflowY: "auto" }}>
             {pages[selected]}
           </Content>
         </Layout>

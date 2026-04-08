@@ -12,6 +12,7 @@ import {
   Space,
 } from "antd";
 import { PlusOutlined, EditOutlined, DeleteOutlined } from "@ant-design/icons";
+import { Switch } from "antd";
 import dayjs from "dayjs";
 import * as api from "../../services/api";
 import { useStore } from "../../store";
@@ -71,7 +72,11 @@ export default function Subscription() {
     setEditingItem(record);
     form.setFieldsValue({
       ...record,
+      category_id: Number(record.category_id),
+      amount: Number(record.amount),
       start_date: record.start_date ? dayjs(record.start_date) : null,
+      remark: record.remark || "",
+      notify_before_days: record.notify_before_days === 1,
     });
     setDrawerVisible(true);
   };
@@ -90,10 +95,15 @@ export default function Subscription() {
     try {
       const values = await form.validateFields();
       const payload = {
-        ...values,
+        name: values.name,
+        category_id: Number(values.category_id),
+        amount: Number(values.amount),
+        cycle: values.cycle,
         start_date: values.start_date
           ? values.start_date.format("YYYY-MM-DD")
-          : "",
+          : null,
+        remark: values.remark || null,
+        notify_before_days: values.notify_before_days ? 1 : 0,
       };
       if (editingItem) {
         await api.updateSubscription({ ...payload, id: editingItem.id });
@@ -144,7 +154,10 @@ export default function Subscription() {
     {
       title: "周期",
       dataIndex: "cycle",
-      render: (cycle) => (cycle === "monthly" ? "月付" : "年付"),
+      render: (cycle) => {
+        const cycleMap = { monthly: "月付", quarterly: "季付", yearly: "年付" };
+        return cycleMap[cycle] || cycle;
+      },
     },
     {
       title: "起始日期",
@@ -154,6 +167,11 @@ export default function Subscription() {
       title: "备注",
       dataIndex: "remark",
       ellipsis: true,
+    },
+    {
+      title: "到期通知",
+      dataIndex: "notify_before_days",
+      render: (val) => (val ? "是" : "否"),
     },
     {
       title: "操作",
@@ -292,6 +310,7 @@ export default function Subscription() {
           >
             <Select placeholder="请选择周期">
               <Option value="monthly">月付</Option>
+              <Option value="quarterly">季付</Option>
               <Option value="yearly">年付</Option>
             </Select>
           </Form.Item>
@@ -300,6 +319,10 @@ export default function Subscription() {
           </Form.Item>
           <Form.Item name="remark" label="备注">
             <Input.TextArea rows={3} placeholder="可选" />
+          </Form.Item>
+          <Form.Item name="notify_before_days" label="到期前通知" valuePropName="checked">
+            <Switch checkedChildren="开启" unCheckedChildren="关闭" />
+            <span style={{ marginLeft: 8, color: "#888" }}>开启后，到期前1天发送系统通知</span>
           </Form.Item>
         </Form>
       </Drawer>

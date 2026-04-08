@@ -20,6 +20,7 @@ import {
   RocketOutlined,
   StarOutlined,
   HeartOutlined,
+  RobotOutlined,
 } from "@ant-design/icons";
 import * as api from "../../services/api";
 import { useStore } from "../../store";
@@ -41,6 +42,7 @@ const ICON_MAP = {
   RocketOutlined: RocketOutlined,
   StarOutlined: StarOutlined,
   HeartOutlined: HeartOutlined,
+  RobotOutlined: RobotOutlined,
 };
 
 const ICONS = Object.keys(ICON_MAP);
@@ -65,6 +67,8 @@ export default function Category() {
   const [editingItem, setEditingItem] = useState(null);
   const [form] = Form.useForm();
   const { setCategories } = useStore();
+  const [selectedIcon, setSelectedIcon] = useState(null);
+  const [selectedColor, setSelectedColor] = useState(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -85,12 +89,16 @@ export default function Category() {
 
   const handleAdd = () => {
     setEditingItem(null);
+    setSelectedIcon(null);
+    setSelectedColor(null);
     form.resetFields();
     setModalVisible(true);
   };
 
   const handleEdit = (record) => {
     setEditingItem(record);
+    setSelectedIcon(record.icon);
+    setSelectedColor(record.color);
     form.setFieldsValue(record);
     setModalVisible(true);
   };
@@ -222,7 +230,10 @@ export default function Category() {
                 return (
                   <div
                     key={icon}
-                    onClick={() => form.setFieldValue("icon", icon)}
+                    onClick={() => {
+                      setSelectedIcon(icon);
+                      form.setFieldValue("icon", icon);
+                    }}
                     style={{
                       width: 36,
                       height: 36,
@@ -231,7 +242,7 @@ export default function Category() {
                       justifyContent: "center",
                       cursor: "pointer",
                       border:
-                        form.getFieldValue("icon") === icon
+                        selectedIcon === icon
                           ? "2px solid #1890ff"
                           : "1px solid #d9d9d9",
                       borderRadius: 4,
@@ -252,7 +263,10 @@ export default function Category() {
               {COLORS.map((color) => (
                 <div
                   key={color}
-                  onClick={() => form.setFieldValue("color", color)}
+                  onClick={() => {
+                    setSelectedColor(color);
+                    form.setFieldValue("color", color);
+                  }}
                   style={{
                     width: 32,
                     height: 32,
@@ -260,7 +274,7 @@ export default function Category() {
                     cursor: "pointer",
                     borderRadius: 4,
                     border:
-                      form.getFieldValue("color") === color
+                      selectedColor === color
                         ? "2px solid #000"
                         : "2px solid transparent",
                   }}

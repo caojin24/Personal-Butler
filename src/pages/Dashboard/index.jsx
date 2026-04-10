@@ -14,6 +14,7 @@ export default function Dashboard() {
   const [monthlyStats, setMonthlyStats] = useState(null);
   const [subscriptions, setSubscriptions] = useState([]);
   const [selectedYear, setSelectedYear] = useState(dayjs().year());
+  const [selectedMonth, setSelectedMonth] = useState(dayjs().month() + 1);
   const [selectedYearCategories, setSelectedYearCategories] = useState([]);
   const [selectedMonthCategories, setSelectedMonthCategories] = useState([]);
   const yearPieRef = useRef(null);
@@ -185,6 +186,33 @@ export default function Dashboard() {
     },
   ];
 
+  // 月份新增订阅筛选 - 根据起始日期的月份筛选
+  const monthNewSubscriptions = subscriptions.filter((s) => {
+    if (!s.start_date) return false;
+    const d = dayjs(s.start_date);
+    const yearMatch = d.year() === selectedYear;
+    const monthMatch = d.month() + 1 === selectedMonth;
+    return yearMatch && monthMatch;
+  });
+
+  // 计算筛选后订阅的费用总和
+  const totalSubscriptionFee = monthNewSubscriptions.reduce(
+    (sum, s) => sum + parseFloat(s.amount || 0),
+    0
+  );
+
+  const newSubColumns = [
+    { title: "订阅名称", dataIndex: "name" },
+    { title: "费用", dataIndex: "amount", render: (a) => `¥${parseFloat(a).toFixed(2)}` },
+    {
+      title: "周期",
+      dataIndex: "cycle",
+      render: (c) => ({ monthly: "月付", quarterly: "季付", yearly: "年付" }[c] || c),
+    },
+    { title: "起始日期", dataIndex: "start_date" },
+    { title: "备注", dataIndex: "remark" },
+  ];
+
   return (
     <div>
       <div style={{ marginBottom: 16, display: "flex", gap: 16, alignItems: "center" }}>
@@ -293,7 +321,39 @@ export default function Dashboard() {
         </Col>
       </Row>
 
-      <Row>
+      <Row gutter={16} style={{ marginBottom: 24 }}>
+        <Col span={24}>
+          <Card
+            title={`${selectedYear}年新增订阅`}
+            extra={
+              <Select
+                value={selectedMonth}
+                onChange={setSelectedMonth}
+                style={{ width: 100 }}
+              >
+                {Array.from({ length: 12 }, (_, i) => i + 1).map((month) => (
+                  <Select.Option key={month} value={month}>{month}月</Select.Option>
+                ))}
+              </Select>
+            }
+          >
+            <Table
+              columns={newSubColumns}
+              dataSource={monthNewSubscriptions}
+              rowKey="id"
+              pagination={{ pageSize: 10 }}
+              locale={{ emptyText: "本月无新增订阅" }}
+              footer={() => (
+                <div style={{ fontWeight: "bold", color: "#333" }}>
+                  总费用：¥{totalSubscriptionFee.toFixed(2)} | 共 {monthNewSubscriptions.length} 个订阅 | {new Set(monthNewSubscriptions.map((d) => d.category_id)).size} 个分类
+                </div>
+              )}
+            />
+          </Card>
+        </Col>
+      </Row>
+
+      <Row gutter={16}>
         <Col span={24}>
           <Card title="即将续费的订阅（30天内）">
             <Table

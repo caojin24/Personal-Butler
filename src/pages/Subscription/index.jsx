@@ -28,6 +28,8 @@ export default function Subscription() {
   const [form] = Form.useForm();
   const [filterCategory, setFilterCategory] = useState(null);
   const [searchText, setSearchText] = useState("");
+  const [selectedYear, setSelectedYear] = useState(null);
+  const [selectedMonth, setSelectedMonth] = useState(null);
   const { setSubscriptions } = useStore();
 
   const loadData = async () => {
@@ -55,8 +57,19 @@ export default function Subscription() {
     const matchCategory = !filterCategory || item.category_id === filterCategory;
     const matchSearch =
       !searchText || item.name.toLowerCase().includes(searchText.toLowerCase());
-    return matchCategory && matchSearch;
+    const matchYear =
+      !selectedYear || !item.start_date || dayjs(item.start_date).year() === selectedYear;
+    const matchMonth =
+      !selectedMonth || !item.start_date || dayjs(item.start_date).month() + 1 === selectedMonth;
+    return matchCategory && matchSearch && matchYear && matchMonth;
   });
+
+  // 计算筛选后费用总和
+  const totalAmount = filteredData.reduce(
+    (sum, item) => sum + parseFloat(item.amount || 0),
+    0
+  );
+
 
   const getCategoryInfo = (categoryId) => {
     return categories.find((c) => c.id === categoryId) || {};
@@ -243,6 +256,28 @@ export default function Subscription() {
             </Option>
           ))}
         </Select>
+        <Select
+          value={selectedYear}
+          onChange={setSelectedYear}
+          style={{ width: 100 }}
+          allowClear
+          placeholder="全部年份"
+        >
+          {Array.from({ length: 5 }, (_, i) => dayjs().year() - i).map((year) => (
+            <Option key={year} value={year}>{year}年</Option>
+          ))}
+        </Select>
+        <Select
+          value={selectedMonth}
+          onChange={setSelectedMonth}
+          style={{ width: 100 }}
+          allowClear
+          placeholder="全部月"
+        >
+          {Array.from({ length: 12 }, (_, i) => i + 1).map((month) => (
+            <Option key={month} value={month}>{month}月</Option>
+          ))}
+        </Select>
       </div>
 
       <Table
@@ -251,6 +286,11 @@ export default function Subscription() {
         rowKey="id"
         loading={loading}
         pagination={{ pageSize: 10 }}
+        footer={() => (
+          <div style={{ fontWeight: "bold", color: "#333" }}>
+            总费用：¥{totalAmount.toFixed(2)} | 共 {filteredData.length} 个订阅 | {new Set(filteredData.map((d) => d.category_id)).size} 个分类
+          </div>
+        )}
       />
 
       <Drawer
